@@ -515,8 +515,10 @@ void AudioSinkTest::run()
         {
             std::optional<PropertyValue> queueDepthValue;
             AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
-            int64_t queueDepthNs = queueDepthValue->value->get<PropertyValue::Value::Tag::longValue>();
-            int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS;
+            int64_t queueDepthNs = queueDepthValue->value->get<PropertyValue::Value::Tag::intValue>();
+            /* queued audio from the first frame to the end of the last frame */
+            int64_t frameNs      = (frameCount > 1) ? (decodedFrame.framePTS - firstFramePTS) / (frameCount - 1) : 0;
+            int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS + frameNs;
             UT_LOG_INFO("[SinkID: %d] Backpressure: all %d frames queued, queued %lld ns, QUEUE_DEPTH_NS %lld ns",
                         mSinkId.value, frameCount, queuedNs, queueDepthNs);
             UT_ASSERT_TRUE(queueDepthNs >= queuedNs);
