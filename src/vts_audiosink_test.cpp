@@ -424,14 +424,6 @@ void AudioSinkTest::queueDecodedFrameIfNonTunnel(const DecodedAudioFrame_t& deco
                 AVBUFFER_FREE_SUCCESS(mAVBufferManager, decodedFrame.frameBufferHandle);
             }
         }
-        else
-        {
-            if(mTestConfiguration.isSinkBackpressure)
-            {
-                UT_LOG_ERROR("[SinkID: %d] queueAudioFrame sucessful even though clock is not started", mSinkId.value);
-                UT_ASSERT_TRUE(false);
-            }
-        }
     }
 }
 
@@ -514,6 +506,21 @@ void AudioSinkTest::run()
             std::optional<PropertyValue> latencyValue;
             AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::RENDER_LATENCY_NS, latencyValue);
             UT_LOG_INFO("[SinkID: %d] Render Latency: %lld ns", mSinkId.value, latencyValue->value->get<PropertyValue::Value::Tag::longValue>());
+        }
+
+        /* Backpressure test where no frame was refused: the whole stream fitted in the sink queue.
+           The clock is not started, so QUEUE_DEPTH_NS must cover all queued frames; then start the clock
+           so the queued frames are played out. */
+        if (mTestConfiguration.isSinkBackpressure && operationalMode == OperationalMode::NON_TUNNELLED && frameCount > 0)
+        {
+            std::optional<PropertyValue> queueDepthValue;
+            AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
+            int64_t queueDepthNs = queueDepthValue->value->get<PropertyValue::Value::Tag::longValue>();
+            int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS;
+            UT_LOG_INFO("[SinkID: %d] Backpressure: all %d frames queued, queued %lld ns, QUEUE_DEPTH_NS %lld ns",
+                        mSinkId.value, frameCount, queuedNs, queueDepthNs);
+            UT_ASSERT_TRUE(queueDepthNs >= queuedNs);
+            AVCLOCK_START_SUCCESS(mClock, mClockController, true);
         }
 
         /* Signal EOS to the sink after the decoder has completed and all frames were queued. */
