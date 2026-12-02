@@ -513,15 +513,19 @@ void AudioSinkTest::run()
            so the queued frames are played out. */
         if (mTestConfiguration.isSinkBackpressure && operationalMode == OperationalMode::NON_TUNNELLED && frameCount > 0)
         {
-            std::optional<PropertyValue> queueDepthValue;
-            AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
-            int64_t queueDepthNs = queueDepthValue->value->get<PropertyValue::Value::Tag::intValue>();
-            /* queued audio from the first frame to the end of the last frame */
-            int64_t frameNs      = (frameCount > 1) ? (decodedFrame.framePTS - firstFramePTS) / (frameCount - 1) : 0;
-            int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS + frameNs;
-            UT_LOG_INFO("[SinkID: %d] Backpressure: all %d frames queued, queued %lld ns, QUEUE_DEPTH_NS %lld ns",
-                        mSinkId.value, frameCount, queuedNs, queueDepthNs);
-            UT_ASSERT_TRUE(queueDepthNs >= queuedNs);
+            /* frame duration is taken from the PTS spacing, so at least two frames are needed */
+            if (frameCount > 1)
+            {
+                std::optional<PropertyValue> queueDepthValue;
+                AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
+                int64_t queueDepthNs = queueDepthValue->value->get<PropertyValue::Value::Tag::intValue>();
+                /* queued audio from the first frame to the end of the last frame */
+                int64_t frameNs      = (decodedFrame.framePTS - firstFramePTS) / (frameCount - 1);
+                int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS + frameNs;
+                UT_LOG_INFO("[SinkID: %d] Backpressure: all %d frames queued, queued %lld ns, QUEUE_DEPTH_NS %lld ns",
+                            mSinkId.value, frameCount, queuedNs, queueDepthNs);
+                UT_ASSERT_TRUE(queueDepthNs >= queuedNs);
+            }
             AVCLOCK_START_SUCCESS(mClock, mClockController, true);
         }
 
