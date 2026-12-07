@@ -319,6 +319,9 @@ public:
 
                     if (decodeThread.joinable())
                         decodeThread.join();
+
+                    /* Pipeline completed: close the decoder session and destroy its pool */
+                    decodeTest.closeDecoderSession();
                 }
 
                 AVBUFFER_GETMETRICS(mAVBufferManager, secureDecode, afterHeapMetrics);
@@ -442,6 +445,11 @@ public:
                 if (t.joinable()) t.join();
 
             isTestExecuted = true;
+
+            /* Pipeline completed: close the decoder sessions and destroy their pools */
+            for (auto& decoderTest : decoderTests)
+                decoderTest->closeDecoderSession();
+
             // Destroy test objects before checking that all pools and Binder references were released.
             decoderTests.clear();
             sinkTests.clear();
