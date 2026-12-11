@@ -239,6 +239,8 @@ void AudioSinkTest::validateCallbacks(int64_t expectedFirstFramePTS, bool expect
 
     isfirstFrameRendered = mControlListener->getNextFirstFrameRenderedPTS(firstFrameRenderedPTS);
     isfirstFrameRenderedEvent = mEventListener->getNextFirstFrameRenderedPTS(firstFrameRenderedPTSEvent);
+    mFirstFrameRendered = isfirstFrameRendered && isfirstFrameRenderedEvent &&
+        firstFrameRenderedPTS >= 0 && firstFrameRenderedPTSEvent >= 0;
 
     /* if mixer not connected, we do not expect the first frame rendered callback */
     if(mIsMixerConnected)
@@ -276,13 +278,17 @@ void AudioSinkTest::validateCallbacks(int64_t expectedFirstFramePTS, bool expect
          * frame's PTS. If no frames were queued IAVClock::UNDEFINED_TIME is used (negative);
          * for EOS test scenarios frames are always queued first so PTS must be >= 0. */
         int64_t endOfStreamPTS = -1;
-        UT_ASSERT_TRUE(mControlListener->getNextEndOfStreamPTS(endOfStreamPTS));
+        const bool controlEos = mControlListener->getNextEndOfStreamPTS(endOfStreamPTS);
+        UT_ASSERT_TRUE(controlEos);
         UT_ASSERT_TRUE(endOfStreamPTS >= 0);
+        const bool validControlEos = controlEos && endOfStreamPTS >= 0;
 
         /* Event listener */
         endOfStreamPTS = -1;
-        UT_ASSERT_TRUE(mEventListener->getNextEndOfStreamPTS(endOfStreamPTS));
+        const bool eventEos = mEventListener->getNextEndOfStreamPTS(endOfStreamPTS);
+        UT_ASSERT_TRUE(eventEos);
         UT_ASSERT_TRUE(endOfStreamPTS >= 0);
+        mEndOfStream = validControlEos && eventEos && endOfStreamPTS >= 0;
     }
 
     if(mTestConfiguration.sinkFlushPts >= 0)
