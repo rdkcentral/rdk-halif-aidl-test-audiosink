@@ -181,22 +181,33 @@ extern sp<IAudioSinkManager> gAudioSinkManager;
         ::android::binder::Status status; \
         UT_LOG_INFO("Calling getProperty(IN:property[%s], OUT:propertyValue[]", audiosink::toString(property).c_str()); \
         status = (audioSink)->getProperty(property, &propertyValue); \
-        switch (propertyValue->value.value().getTag()) \
+        if (!propertyValue.has_value() || !propertyValue->value.has_value()) \
         { \
-            case PropertyValue::Value::Tag::intValue: \
-                UT_LOG_INFO("Result getProperty(IN:property[%s], OUT:propertyValue[%d]), status:[isOK:%s, exception:%s]", audiosink::toString(property).c_str(), \
-                propertyValue->value->get<PropertyValue::Value::Tag::intValue>(), \
+            /* no value returned: report it instead of reading an empty optional */ \
+            UT_LOG_ERROR("Result getProperty(IN:property[%s], OUT:propertyValue[none]), status:[isOK:%s, exception:%s]", audiosink::toString(property).c_str(), \
                 UT_Control_GetMapString(bool_mapTable, status.isOk()), \
                 UT_Control_GetMapString(statusException_mapTable, status.exceptionCode())); \
-                break; \
-            case PropertyValue::Value::Tag::stringValue: \
-                UT_LOG_INFO("Result getProperty(IN:property[%s], OUT:propertyValue[%s]), status:[isOK:%s, exception:%s]", audiosink::toString(property).c_str(), \
-                propertyValue->value->get<PropertyValue::Value::Tag::stringValue>().c_str(), \
-                UT_Control_GetMapString(bool_mapTable, status.isOk()), \
-                UT_Control_GetMapString(statusException_mapTable, status.exceptionCode())); \
-                break; \
-            default: \
-                break; \
+            UT_ASSERT_TRUE(false); \
+        } \
+        else \
+        { \
+            switch (propertyValue->value->getTag()) \
+            { \
+                case PropertyValue::Value::Tag::intValue: \
+                    UT_LOG_INFO("Result getProperty(IN:property[%s], OUT:propertyValue[%d]), status:[isOK:%s, exception:%s]", audiosink::toString(property).c_str(), \
+                    propertyValue->value->get<PropertyValue::Value::Tag::intValue>(), \
+                    UT_Control_GetMapString(bool_mapTable, status.isOk()), \
+                    UT_Control_GetMapString(statusException_mapTable, status.exceptionCode())); \
+                    break; \
+                case PropertyValue::Value::Tag::stringValue: \
+                    UT_LOG_INFO("Result getProperty(IN:property[%s], OUT:propertyValue[%s]), status:[isOK:%s, exception:%s]", audiosink::toString(property).c_str(), \
+                    propertyValue->value->get<PropertyValue::Value::Tag::stringValue>().c_str(), \
+                    UT_Control_GetMapString(bool_mapTable, status.isOk()), \
+                    UT_Control_GetMapString(statusException_mapTable, status.exceptionCode())); \
+                    break; \
+                default: \
+                    break; \
+            } \
         } \
         UT_ASSERT_TRUE(status.isOk()); \
         UT_ASSERT_EQUAL(status.exceptionCode(), Status::EX_NONE); \
