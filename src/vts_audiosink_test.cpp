@@ -96,25 +96,15 @@ using android::binder::Status;
 using namespace com::rdk::hal;
 using namespace com::rdk::hal::audiosink;
 
-/* QUEUE_DEPTH_NS is an Integer per spec, but accept intValue or longValue so a type
- * mismatch from the HAL cannot throw (and skip teardown). Returns -1 if not readable. */
+/* QUEUE_DEPTH_NS is an Integer per spec; returns -1 if not readable */
 static int64_t getQueueDepthNs(const std::optional<PropertyValue>& queueDepthValue)
 {
-    if (!queueDepthValue.has_value() || !queueDepthValue->value.has_value())
+    if (!queueDepthValue.has_value() || !queueDepthValue->value.has_value() ||
+        queueDepthValue->value->getTag() != PropertyValue::Value::Tag::intValue)
     {
         return -1;
     }
-    const auto& value = queueDepthValue->value.value();
-    switch (value.getTag())
-    {
-        case PropertyValue::Value::Tag::intValue:
-            return value.get<PropertyValue::Value::Tag::intValue>();
-        case PropertyValue::Value::Tag::longValue:
-            return value.get<PropertyValue::Value::Tag::longValue>();
-        default:
-            UT_LOG_WARNING("QUEUE_DEPTH_NS has unexpected value type (tag %d)", static_cast<int>(value.getTag()));
-            return -1;
-    }
+    return queueDepthValue->value->get<PropertyValue::Value::Tag::intValue>();
 }
 
 #define MAX_FRAME_WAIT_TIME 500  /* ms — timeout for decoded frame output (must survive flush gaps) */
