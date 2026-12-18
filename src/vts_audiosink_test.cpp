@@ -96,6 +96,17 @@ using android::binder::Status;
 using namespace com::rdk::hal;
 using namespace com::rdk::hal::audiosink;
 
+/* QUEUE_DEPTH_NS is an Integer per spec; returns -1 if not readable */
+static int64_t getQueueDepthNs(const std::optional<PropertyValue>& queueDepthValue)
+{
+    if (!queueDepthValue.has_value() || !queueDepthValue->value.has_value() ||
+        queueDepthValue->value->getTag() != PropertyValue::Value::Tag::intValue)
+    {
+        return -1;
+    }
+    return queueDepthValue->value->get<PropertyValue::Value::Tag::intValue>();
+}
+
 #define MAX_FRAME_WAIT_TIME 500  /* ms — timeout for decoded frame output (must survive flush gaps) */
 #define MAX_RETRY_COUNT 5        /* Maximum number of retries for waiting frames */
 
@@ -284,6 +295,26 @@ void AudioSinkTest::validateCallbacks(int64_t expectedFirstFramePTS, bool expect
         UT_ASSERT_TRUE(mEventListener->getNextEndOfStreamPTS(endOfStreamPTS));
         UT_ASSERT_TRUE(endOfStreamPTS >= 0);
     }
+    else
+    {
+        /* Not an EOS test: still wait for onEndOfStream so the queued audio is played out before the
+         * sink is stopped and the decoder session is closed (no frames are left over at cleanup).
+         * Each wait is MAX_WAIT_TIME, so allow enough waits to cover the audio still queued. */
+        std::optional<PropertyValue> queueDepthValue;
+        AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
+        int64_t queueDepthNs = std::max<int64_t>(getQueueDepthNs(queueDepthValue), 0);
+        const int32_t maxWaits = static_cast<int32_t>(queueDepthNs / 1000000000LL) + 2;
+
+        int64_t endOfStreamPTS = -1;
+        bool eosReceived = false;
+        for (int32_t wait = 0; wait < maxWaits && !eosReceived; ++wait)
+        {
+            eosReceived = mControlListener->getNextEndOfStreamPTS(endOfStreamPTS);
+        }
+        UT_LOG_INFO("[SinkID: %d] Drain before stop: queued %lld ns, onEndOfStream %s (PTS %lld)",
+                    mSinkId.value, queueDepthNs, eosReceived ? "received" : "NOT received", endOfStreamPTS);
+        UT_ASSERT_TRUE(eosReceived);
+    }
 
     if(mTestConfiguration.sinkFlushPts >= 0)
     {
@@ -424,14 +455,6 @@ void AudioSinkTest::queueDecodedFrameIfNonTunnel(const DecodedAudioFrame_t& deco
                 AVBUFFER_FREE_SUCCESS(mAVBufferManager, decodedFrame.frameBufferHandle);
             }
         }
-        else
-        {
-            if(mTestConfiguration.isSinkBackpressure)
-            {
-                UT_LOG_ERROR("[SinkID: %d] queueAudioFrame sucessful even though clock is not started", mSinkId.value);
-                UT_ASSERT_TRUE(false);
-            }
-        }
     }
 }
 
@@ -514,6 +537,27 @@ void AudioSinkTest::run()
             std::optional<PropertyValue> latencyValue;
             AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::RENDER_LATENCY_NS, latencyValue);
             UT_LOG_INFO("[SinkID: %d] Render Latency: %lld ns", mSinkId.value, latencyValue->value->get<PropertyValue::Value::Tag::longValue>());
+        }
+
+        /* Backpressure test where no frame was refused: the whole stream fitted in the sink queue.
+           The clock is not started, so QUEUE_DEPTH_NS must cover all queued frames; then start the clock
+           so the queued frames are played out. */
+        if (mTestConfiguration.isSinkBackpressure && operationalMode == OperationalMode::NON_TUNNELLED && frameCount > 0)
+        {
+            /* frame duration is taken from the PTS spacing, so at least two frames are needed */
+            if (frameCount > 1)
+            {
+                std::optional<PropertyValue> queueDepthValue;
+                AUDIOSINK_GET_PROPERTY_SUCCESS(mSinkHandle, audiosink::Property::QUEUE_DEPTH_NS, queueDepthValue);
+                int64_t queueDepthNs = getQueueDepthNs(queueDepthValue);
+                /* queued audio from the first frame to the end of the last frame */
+                int64_t frameNs      = (decodedFrame.framePTS - firstFramePTS) / (frameCount - 1);
+                int64_t queuedNs     = decodedFrame.framePTS - firstFramePTS + frameNs;
+                UT_LOG_INFO("[SinkID: %d] Backpressure: all %d frames queued, queued %lld ns, QUEUE_DEPTH_NS %lld ns",
+                            mSinkId.value, frameCount, queuedNs, queueDepthNs);
+                UT_ASSERT_TRUE(queueDepthNs >= queuedNs);
+            }
+            AVCLOCK_START_SUCCESS(mClock, mClockController, true);
         }
 
         /* Signal EOS to the sink after the decoder has completed and all frames were queued. */

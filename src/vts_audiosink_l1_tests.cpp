@@ -1240,8 +1240,11 @@ UT_ADD_TEST(VTS_L1_AudioSink, setAudioDecoder_neg)
     // Sort the IDs (including UNDEFINED) to find the least and highest values.
     // Using audioDecoderIds.front() (not the raw HFP list) keeps invalidLowId
     // from ever colliding with UNDEFINED, regardless of its numeric value.
-    // UNDEFINED (-1) is always the minimum, so it never affects invalidHighId.
+    // UNDEFINED (-1) and EXTERNAL (-2) are negative, so they never affect invalidHighId.
     audioDecoderIds.push_back(IAudioDecoder::Id::UNDEFINED);
+    // EXTERNAL (-2) is a valid association for a non-HAL source (rdk-halif-aidl 0.23.0), so it must not
+    // be picked as the invalid lower bound below
+    audioDecoderIds.push_back(IAudioDecoder::Id::EXTERNAL);
     std::sort(audioDecoderIds.begin(), audioDecoderIds.end());
     int32_t invalidLowId = audioDecoderIds.front() - 1;
     int32_t invalidHighId = audioDecoderIds.back() + 1;
