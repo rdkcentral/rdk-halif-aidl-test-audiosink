@@ -131,8 +131,12 @@ public:
     }
 
     void run();
+    bool firstFrameRendered() const { return mFirstFrameRendered; }
+    bool endOfStream() const { return mEndOfStream; }
 
 private:
+    bool mFirstFrameRendered = false;
+    bool mEndOfStream = false;
     IAudioSink::Id mSinkId;
     IAudioDecoder::Id mDecoderId;
     IAVClock::Id mClockId;
